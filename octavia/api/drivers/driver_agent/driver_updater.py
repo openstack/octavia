@@ -116,6 +116,25 @@ class DriverUpdater:
             op_status = record.get(consts.OPERATING_STATUS, None)
             if op_status:
                 record_kwargs[consts.OPERATING_STATUS] = op_status
+            if (record_kwargs and object_name == consts.LOADBALANCERS and
+                    prov_status != consts.DELETED):
+                # Load balancer rows are kept in the DELETED state until
+                # housekeeping purges them, so a late or retried status
+                # update from a provider would bring a deleted load balancer
+                # back as ACTIVE, with no children and no VIP port.
+                # DELETED is terminal, never move a load balancer out of it.
+                with self.db_session.begin():
+                    db_lb = repo.get(self.db_session, id=record_id)
+                    if (db_lb is None or
+                            db_lb.provisioning_status == consts.DELETED):
+                        LOG.warning('Ignoring status update %(status)s for '
+                                    'load balancer %(id)s, it is already '
+                                    'deleted.',
+                                    {'status': record_kwargs,
+                                     'id': record_id})
+                        return
+                    repo.update(self.db_session, record_id, **record_kwargs)
+                return
             if prov_status or op_status:
                 with self.db_session.begin():
                     repo.update(self.db_session, record_id, **record_kwargs)

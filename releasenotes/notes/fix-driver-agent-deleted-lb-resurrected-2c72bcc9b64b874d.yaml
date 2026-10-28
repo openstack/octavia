@@ -1,0 +1,9 @@
+---
+fixes:
+  - |
+    Fixed load balancers coming back after deletion. A late or retried status
+    update from a provider driver could move a load balancer out of the
+    ``DELETED`` state, leaving an ``ACTIVE`` load balancer with no listeners,
+    pools or VIP port that housekeeping never purged and that still counted
+    against the project quota. The driver-agent now ignores status updates
+    for load balancers that are already ``DELETED``.
