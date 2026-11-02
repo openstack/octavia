@@ -394,6 +394,9 @@ class ControllerWorker:
                         loadbalancer[constants.LOADBALANCER_ID])
             raise db_exceptions.NoResultFound
 
+        if flavor:
+            flavor[constants.LOADBALANCER_TOPOLOGY] = lb.topology
+
         store = {lib_consts.LOADBALANCER_ID:
                  loadbalancer[lib_consts.LOADBALANCER_ID],
                  constants.BUILD_TYPE_PRIORITY:

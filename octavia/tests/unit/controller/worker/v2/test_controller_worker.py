@@ -595,6 +595,58 @@ class TestControllerWorker(base.TestCase):
             constants.TOPOLOGY_ACTIVE_STANDBY, listeners=[],
             flavor_dict=None, store=store)
 
+    def test_create_load_balancer_active_standby_with_sriov_flavor(
+            self,
+            mock_api_get_session,
+            mock_dyn_log_listener,
+            mock_taskflow_load,
+            mock_pool_repo_get,
+            mock_member_repo_get,
+            mock_l7rule_repo_get,
+            mock_l7policy_repo_get,
+            mock_listener_repo_get,
+            mock_lb_repo_get,
+            mock_health_mon_repo_get,
+            mock_amp_repo_get):
+
+        self.conf.config(
+            group="controller_worker",
+            loadbalancer_topology=constants.TOPOLOGY_ACTIVE_STANDBY)
+
+        _flow_mock.reset_mock()
+
+        listeners = [data_models.Listener(id='listener1')]
+        dict_listeners = [listener.to_dict() for listener in
+                          provider_utils.db_listeners_to_provider_listeners(
+                              listeners)]
+        lb = data_models.LoadBalancer(
+            id=LB_ID, listeners=listeners,
+            topology=constants.TOPOLOGY_ACTIVE_STANDBY)
+        mock_lb_repo_get.return_value = lb
+
+        test_flavor = {constants.SRIOV_VIP: True}
+        expected_flavor = {
+            constants.SRIOV_VIP: True,
+            constants.LOADBALANCER_TOPOLOGY: constants.TOPOLOGY_ACTIVE_STANDBY
+        }
+
+        store = {
+            constants.LOADBALANCER_ID: LB_ID,
+            'update_dict': {'topology': constants.TOPOLOGY_ACTIVE_STANDBY},
+            constants.BUILD_TYPE_PRIORITY: constants.LB_CREATE_NORMAL_PRIORITY,
+            constants.FLAVOR: expected_flavor,
+            constants.SERVER_GROUP_ID: None,
+            constants.AVAILABILITY_ZONE: None,
+        }
+
+        cw = controller_worker.ControllerWorker()
+        cw.create_load_balancer(_load_balancer_mock, flavor=test_flavor)
+
+        cw.services_controller.run_poster.assert_called_with(
+            flow_utils.get_create_load_balancer_flow,
+            constants.TOPOLOGY_ACTIVE_STANDBY, listeners=dict_listeners,
+            flavor_dict=expected_flavor, store=store)
+
     def test_create_load_balancer_full_graph_single(
             self,
             mock_api_get_session,
