@@ -15,6 +15,7 @@
 
 from functools import partial
 import multiprocessing
+import multiprocessing.connection
 import os
 import signal
 import sys
@@ -142,20 +143,37 @@ def main():
     LOG.info("Health manager check process starts:")
     hm_health_check_proc.start()
 
+    def stop_processes():
+        exit_event.set()
+        if hm_health_check_proc.is_alive():
+            os.kill(hm_health_check_proc.pid, signal.SIGINT)
+        for process in processes:
+            process.join()
+
     def process_cleanup(*args, **kwargs):
         LOG.info("Health Manager exiting due to signal")
-        exit_event.set()
-        os.kill(hm_health_check_proc.pid, signal.SIGINT)
-        hm_health_check_proc.join()
-        if hm_listener_tcp_proc is not None:
-            hm_listener_tcp_proc.join()
-        hm_listener_udp_proc.join()
+        stop_processes()
 
     signal.signal(signal.SIGTERM, process_cleanup)
     pids = [process.pid for process in processes]
     signal.signal(signal.SIGHUP, partial(_handle_mutate_config, pids))
 
     try:
+        # A child that ends on its own leaves the health manager half
+        # working, so stop the service and let the service manager
+        # restart it.
+        multiprocessing.connection.wait(
+            [process.sentinel for process in processes])
+        if not exit_event.is_set():
+            for process in processes:
+                if not process.is_alive():
+                    LOG.error('Health Manager process %(name)s exited '
+                              'unexpectedly with code %(code)s, stopping '
+                              'the Health Manager.',
+                              {'name': process.name,
+                               'code': process.exitcode})
+            stop_processes()
+            sys.exit(1)
         for process in processes:
             process.join()
     except KeyboardInterrupt:
