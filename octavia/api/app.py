@@ -21,6 +21,7 @@ from oslo_middleware import cors
 from oslo_middleware import http_proxy_to_wsgi
 from oslo_middleware import request_id
 from oslo_middleware import sizelimit
+from oslo_middleware import tracing
 from pecan import configuration as pecan_configuration
 from pecan import make_app as pecan_make_app
 
@@ -101,6 +102,9 @@ def _wrap_app(app):
 
     if cfg.CONF.api_settings.auth_strategy == constants.KEYSTONE:
         app = keystone.SkippingAuthProtocol(app, {})
+
+    config.set_tracing_middleware_defaults()
+    app = tracing.TracingMiddleware(app, cfg.CONF)
 
     app = http_proxy_to_wsgi.HTTPProxyToWSGI(app)
 
