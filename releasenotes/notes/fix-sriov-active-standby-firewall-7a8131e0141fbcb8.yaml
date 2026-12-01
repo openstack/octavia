@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    Fixed a bug where creating a load balancer and its listeners in a single
+    request (graph create) with an SR-IOV flavor that does not set
+    ``loadbalancer_topology`` left the load balancer and its VIP port stuck
+    in ``PENDING_CREATE``. (LP#2171481)
