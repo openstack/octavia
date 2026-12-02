@@ -58,9 +58,10 @@ class TestHealthManagerCMD(base.TestCase):
         health_manager.hm_health_check(mock_event)
         mock_health.assert_called_once_with(mock_event)
 
+    @mock.patch('multiprocessing.connection.wait')
     @mock.patch('octavia.cmd.health_manager.multiproc')
     @mock.patch('octavia.common.service.prepare_service')
-    def test_main(self, mock_service, mock_multiprocessing):
+    def test_main(self, mock_service, mock_multiprocessing, mock_wait):
         mock_listener_udp_proc = mock.MagicMock()
         mock_health_proc = mock.MagicMock()
 
@@ -74,9 +75,11 @@ class TestHealthManagerCMD(base.TestCase):
         mock_listener_udp_proc.join.assert_called_once_with()
         mock_health_proc.join.assert_called_once_with()
 
+    @mock.patch('multiprocessing.connection.wait')
     @mock.patch('octavia.cmd.health_manager.multiproc')
     @mock.patch('octavia.common.service.prepare_service')
-    def test_main_with_tcp(self, mock_service, mock_multiprocessing):
+    def test_main_with_tcp(self, mock_service, mock_multiprocessing,
+                           mock_wait):
         self.conf = self.useFixture(oslo_fixture.Config(cfg.CONF))
         self.conf.config(group='health_manager',
                          heartbeat_use_tcp_threshold=1500)
@@ -99,10 +102,11 @@ class TestHealthManagerCMD(base.TestCase):
         mock_health_proc.join.assert_called_once_with()
 
     @mock.patch('os.kill')
+    @mock.patch('multiprocessing.connection.wait')
     @mock.patch('octavia.cmd.health_manager.multiproc')
     @mock.patch('octavia.common.service.prepare_service')
     def test_main_keyboard_interrupt(self, mock_service, mock_multiprocessing,
-                                     mock_kill):
+                                     mock_wait, mock_kill):
         mock_listener_udp_proc = mock.MagicMock()
         mock_health_proc = mock.MagicMock()
         mock_join = mock.MagicMock()
@@ -120,6 +124,32 @@ class TestHealthManagerCMD(base.TestCase):
         mock_health_proc.join.assert_called_once_with()
         mock_kill.assert_called_once_with(mock_health_proc.pid,
                                           signal.SIGINT)
+
+    @mock.patch('os.kill')
+    @mock.patch('multiprocessing.connection.wait')
+    @mock.patch('octavia.cmd.health_manager.multiproc')
+    @mock.patch('octavia.common.service.prepare_service')
+    def test_main_child_exits(self, mock_service, mock_multiprocessing,
+                              mock_wait, mock_kill):
+        mock_listener_udp_proc = mock.MagicMock()
+        mock_listener_udp_proc.is_alive.return_value = False
+        mock_listener_udp_proc.exitcode = 1
+        mock_health_proc = mock.MagicMock()
+        mock_health_proc.is_alive.return_value = True
+        mock_multiprocessing.Event.return_value.is_set.return_value = False
+
+        mock_multiprocessing.Process.side_effect = [
+            mock_listener_udp_proc, mock_health_proc]
+
+        self.assertRaises(SystemExit, health_manager.main)
+
+        mock_wait.assert_called_once_with(
+            [mock_listener_udp_proc.sentinel, mock_health_proc.sentinel])
+        mock_multiprocessing.Event.return_value.set.assert_called_once_with()
+        mock_kill.assert_called_once_with(mock_health_proc.pid,
+                                          signal.SIGINT)
+        mock_listener_udp_proc.join.assert_called_once_with()
+        mock_health_proc.join.assert_called_once_with()
 
     @mock.patch('os.kill')
     @mock.patch('oslo_config.cfg.CONF.mutate_config_files')

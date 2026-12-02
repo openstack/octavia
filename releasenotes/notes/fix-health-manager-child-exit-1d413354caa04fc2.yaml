@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    Fixed the health manager running on without its heartbeat listener, for
+    example when ``[health_manager]/bind_ip`` was not configured yet at
+    startup. It now exits with an error when one of its processes ends, so
+    the service manager restarts it.
