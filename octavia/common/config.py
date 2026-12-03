@@ -27,6 +27,7 @@ from oslo_db import options as db_options
 from oslo_log import log as logging
 import oslo_messaging as messaging
 from oslo_middleware import cors
+from oslo_middleware import tracing
 
 from octavia.certificates.common import local
 from octavia.common import constants
@@ -1089,6 +1090,7 @@ def set_lib_defaults():
     """
 
     set_cors_middleware_defaults()
+    set_tracing_middleware_defaults()
 
 
 def set_cors_middleware_defaults():
@@ -1098,3 +1100,8 @@ def set_cors_middleware_defaults():
         allow_methods=['GET', 'PUT', 'POST', 'DELETE'],
         expose_headers=['X-Auth-Token', 'X-Openstack-Request-Id']
     )
+
+
+def set_tracing_middleware_defaults():
+    """Update default configuration options for oslo.middleware tracing."""
+    tracing.set_defaults(service_name='octavia-api')

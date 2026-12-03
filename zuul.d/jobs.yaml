@@ -257,3 +257,33 @@
     parent: octavia-v2-dsvm-scenario-fips
     vars:
       tempest_test_regex: ^octavia_tempest_plugin.tests.scenario.v2.*traffic_ops
+
+- job:
+    name: octavia-v2-dsvm-noop-api-tracing
+    parent: octavia-v2-dsvm-noop-api
+    description: |
+      Run the octavia-v2-dsvm-noop-api job with the oslo.middleware
+      OpenTelemetry tracing middleware enabled for octavia-api during the
+      whole run, using Jaeger deployed by devstack-plugin-jaeger, and verify
+      afterwards that the octavia-api traces were stored in Jaeger.
+    required-projects:
+      - openstack/devstack-plugin-jaeger
+    roles:
+      - zuul: openstack/devstack-plugin-jaeger
+    post-run: playbooks/verify-tracing.yaml
+    vars:
+      devstack_plugins:
+        devstack-plugin-jaeger: https://opendev.org/openstack/devstack-plugin-jaeger
+      devstack_services:
+        jaeger: true
+      devstack_local_conf:
+        post-config:
+          # Configure tracing through local.conf rather than with
+          # OSLO_TRACING_SERVICES: the octavia devstack plugin runs after
+          # devstack-plugin-jaeger and only creates /etc/octavia in its own
+          # post-config, while local.conf is merged after all plugins have run.
+          $OCTAVIA_CONF:
+            oslo_middleware_tracing:
+              enabled: true
+              otlp_endpoint: $JAEGER_OTLP_ENDPOINT
+              service_name: octavia-api
